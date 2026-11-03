@@ -1,0 +1,21 @@
+name: CD - dev
+
+on:
+  push:
+    branches: [ "dev" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  packages: write
+
+jobs:
+  deploy:
+    uses: IngsisPrintScript2026/workflows-and-actions/.github/workflows/deploy.yaml@main
+    with:
+      java-version: "21"
+      environment: "development"
+      service_name: "authentication"
+      image_route: "ghcr.io/ingsisprintscript2026/users-authentication:dev"
+    secrets: inherit
