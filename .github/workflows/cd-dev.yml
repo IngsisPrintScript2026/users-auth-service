@@ -16,6 +16,6 @@ jobs:
     with:
       java-version: "21"
       environment: "development"
-      service_name: "authentication"
+      service_name: "authentication-service"
       image_route: "ghcr.io/ingsisprintscript2026/users-authentication:dev"
     secrets: inherit
