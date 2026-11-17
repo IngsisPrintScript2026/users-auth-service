@@ -1,5 +1,6 @@
 package users_auth.auth;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.UriComponentsBuilder;
 import users_auth.dto.PaginatedUsers;
 import users_auth.dto.UserResult;
 
@@ -30,6 +32,14 @@ public class AuthService {
 
     @Value("${AUTH0_MGMT_AUDIENCE}")
     private String audience;
+
+    /**
+     * Conexión de Auth0 de la que salen los usuarios del TP. El tenant es
+     * compartido con otras apps: sin este filtro se listarían sus usuarios.
+     * Vacío = todos los usuarios del tenant.
+     */
+    @Value("${AUTH0_USERS_CONNECTION:}")
+    private String usersConnection;
 
     private final RestTemplate restTemplate = new RestTemplate();
 
@@ -73,7 +83,13 @@ public class AuthService {
 
     public List<UserResult> getUsersByName(String name) {
         String token = getManagementToken();
-        String url = String.format("https://%s/api/v2/users?per_page=100&page=0", domain);
+        UriComponentsBuilder uri = UriComponentsBuilder.fromUriString("https://" + domain + "/api/v2/users")
+                .queryParam("per_page", 100).queryParam("page", 0);
+        if (usersConnection != null && !usersConnection.isBlank()) {
+            uri.queryParam("search_engine", "v3")
+                    .queryParam("q", "identities.connection:\"" + usersConnection.trim() + "\"");
+        }
+        URI url = uri.encode().build().toUri();
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(token);
         headers.setContentType(MediaType.APPLICATION_JSON);
