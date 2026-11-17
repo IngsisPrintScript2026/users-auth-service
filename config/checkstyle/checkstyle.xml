@@ -21,10 +21,12 @@
         <!-- Regla 2: una única sentencia por línea -->
         <module name="OneStatementPerLine"/>
 
-        <!-- Regla 3: máximo 4 parámetros por método -->
+        <!-- Regla 3: máximo 4 parámetros por método. Solo métodos: los constructores
+             de Spring reciben sus dependencias inyectadas y quedan afuera. -->
         <module name="ParameterNumber">
             <property name="max" value="4"/>
             <property name="ignoreOverriddenMethods" value="true"/>
+            <property name="tokens" value="METHOD_DEF"/>
         </module>
 
         <!-- Regla 4: profundidad máxima de if anidados (2) -->
