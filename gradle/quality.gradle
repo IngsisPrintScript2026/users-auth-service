@@ -1,0 +1,75 @@
+// Calidad, igual que en PrintScript: formato (Spotless + google-java-format
+// AOSP), Checkstyle sin warnings y cobertura de tests >= 80 % (total y por
+// clase). `./gradlew check` falla si alguna no se cumple.
+//
+// Cada build.gradle define, antes de aplicar este archivo:
+//   ext.coverageExcludes = [...]   // clases sin lógica: Application, config, DTOs
+
+spotless {
+    java {
+        target 'src/**/*.java'
+        googleJavaFormat('1.22.0').aosp().reflowLongStrings()
+        removeUnusedImports()
+        importOrder()
+        endWithNewline()
+    }
+}
+
+checkstyle {
+    toolVersion = '10.15.0'
+    configFile = file("${rootDir}/config/checkstyle/checkstyle.xml")
+    ignoreFailures = false
+    maxWarnings = 0
+    configProperties = ['suppressionFile': "${rootDir}/config/checkstyle/suppressions.xml"]
+}
+tasks.named('checkstyleTest') { enabled = false }
+
+jacoco {
+    toolVersion = '0.8.11'
+}
+
+def coverageClasses = { task ->
+    task.classDirectories.setFrom(files(task.classDirectories.files.collect {
+        fileTree(dir: it, excludes: (project.ext.has('coverageExcludes') ? project.ext.coverageExcludes : []) +
+                ['**/*Application*', '**/*$*'])
+    }))
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    finalizedBy 'jacocoTestReport'
+}
+
+tasks.named('jacocoTestReport', JacocoReport) { t ->
+    dependsOn 'test'
+    reports {
+        xml.required = true
+        html.required = true
+        csv.required = false
+    }
+    coverageClasses(t)
+}
+
+tasks.named('jacocoTestCoverageVerification', JacocoCoverageVerification) { t ->
+    dependsOn 'jacocoTestReport'
+    coverageClasses(t)
+    violationRules {
+        rule {
+            limit {
+                minimum = 0.80
+            }
+        }
+        rule {
+            element = 'CLASS'
+            limit {
+                counter = 'LINE'
+                value = 'COVEREDRATIO'
+                minimum = 0.80
+            }
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn 'spotlessCheck', 'checkstyleMain', 'jacocoTestCoverageVerification'
+}

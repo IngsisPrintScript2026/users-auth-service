@@ -34,131 +34,138 @@ public class AuthService {
     private String audience;
 
     /**
-     * Conexión de Auth0 de la que salen los usuarios del TP. El tenant es
-     * compartido con otras apps: sin este filtro se listarían sus usuarios.
-     * Vacío = todos los usuarios del tenant.
+     * Conexión de Auth0 de la que salen los usuarios del TP. El tenant es compartido con otras
+     * apps: sin este filtro se listarían sus usuarios. Vacío = todos los usuarios del tenant.
      */
     @Value("${AUTH0_USERS_CONNECTION:}")
     private String usersConnection;
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate;
+
+    public AuthService() {
+        this(new RestTemplate());
+    }
+
+    /** For tests: lets them answer the Auth0 calls. */
+    AuthService(RestTemplate restTemplate) {
+        this.restTemplate = restTemplate;
+    }
 
     private String getManagementToken() {
-        String url = "https://" + domain + "/oauth/token";
-
-        Map<String, String> body = Map.of("client_id", clientId, "client_secret", clientSecret, "audience",
-                "https://" + domain + "/api/v2/", "grant_type", "client_credentials");
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-
-        HttpEntity<Map<String, String>> entity = new HttpEntity<>(body, headers);
-        ResponseEntity<Map> response = restTemplate.exchange(url, HttpMethod.POST, entity, Map.class);
-
+        ResponseEntity<Map> response =
+                restTemplate.exchange(
+                        "https://" + domain + "/oauth/token",
+                        HttpMethod.POST,
+                        tokenRequest(),
+                        Map.class);
         if (response.getBody() == null || !response.getBody().containsKey("access_token")) {
             throw new RuntimeException("Failed to obtain management token");
         }
-
         return (String) response.getBody().get("access_token");
     }
 
-    public boolean userExists(String userId) {
-        String token = getManagementToken();
-        String url = String.format("https://%s/api/v2/users/%s", domain, userId);
-
+    private HttpEntity<Map<String, String>> tokenRequest() {
+        Map<String, String> body =
+                Map.of(
+                        "client_id",
+                        clientId,
+                        "client_secret",
+                        clientSecret,
+                        "audience",
+                        "https://" + domain + "/api/v2/",
+                        "grant_type",
+                        "client_credentials");
         HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(token);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return new HttpEntity<>(body, headers);
+    }
 
-        HttpEntity<Void> request = new HttpEntity<>(headers);
+    private HttpEntity<Void> authorized() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(getManagementToken());
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return new HttpEntity<>(headers);
+    }
 
+    /**
+     * Whether the user exists. A malformed id is answered by Auth0 with 400: it does not exist
+     * either (before, it ended as a 500 when sharing a snippet).
+     */
+    public boolean userExists(String userId) {
+        String url = String.format("https://%s/api/v2/users/%s", domain, userId);
         try {
-            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, request, String.class);
-            return response.getStatusCode() == HttpStatus.OK;
-        } catch (HttpClientErrorException.NotFound e) {
+            return restTemplate
+                            .exchange(url, HttpMethod.GET, authorized(), String.class)
+                            .getStatusCode()
+                    == HttpStatus.OK;
+        } catch (HttpClientErrorException.NotFound | HttpClientErrorException.BadRequest e) {
             return false;
         } catch (Exception e) {
             throw new RuntimeException("Error querying Auth0", e);
         }
     }
 
+    /** Users of the connection whose name, nickname or email contains the text (all if blank). */
     public List<UserResult> getUsersByName(String name) {
-        String token = getManagementToken();
-        UriComponentsBuilder uri = UriComponentsBuilder.fromUriString("https://" + domain + "/api/v2/users")
-                .queryParam("per_page", 100).queryParam("page", 0);
+        String search = name == null ? "" : name.toLowerCase().trim();
+        List<UserResult> results = new ArrayList<>();
+        for (Map<String, Object> user : fetchUsers()) {
+            if (search.isEmpty() || matches(user, search)) {
+                results.add(new UserResult((String) user.get("user_id"), displayName(user)));
+            }
+        }
+        return results;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> fetchUsers() {
+        UriComponentsBuilder uri =
+                UriComponentsBuilder.fromUriString("https://" + domain + "/api/v2/users")
+                        .queryParam("per_page", 100)
+                        .queryParam("page", 0);
         if (usersConnection != null && !usersConnection.isBlank()) {
             uri.queryParam("search_engine", "v3")
                     .queryParam("q", "identities.connection:\"" + usersConnection.trim() + "\"");
         }
         URI url = uri.encode().build().toUri();
-        HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(token);
-        headers.setContentType(MediaType.APPLICATION_JSON);
-
-        HttpEntity<Void> request = new HttpEntity<>(headers);
-
         try {
-            ResponseEntity<List> response = restTemplate.exchange(url, HttpMethod.GET, request, List.class);
-
-            List<Map<String, Object>> rawUsers = response.getBody();
-            if (rawUsers == null) {
-                return List.of();
-            }
-
-            List<UserResult> results = new ArrayList<>();
-            String searchLower = name.toLowerCase().trim();
-
-            for (Map<String, Object> user : rawUsers) {
-                String userName = user.getOrDefault("name", user.getOrDefault("nickname", "Unknown")).toString();
-                String userNickname = user.getOrDefault("nickname", "").toString();
-                String userEmail = user.getOrDefault("email", "").toString();
-                boolean matches = userName.toLowerCase().contains(searchLower)
-                        || userNickname.toLowerCase().contains(searchLower)
-                        || userEmail.toLowerCase().contains(searchLower);
-                if (matches) {
-                    String userId = (String) user.get("user_id");
-                    results.add(new UserResult(userId, userName));
-                }
-            }
-
-            return results;
+            List<Map<String, Object>> users =
+                    restTemplate.exchange(url, HttpMethod.GET, authorized(), List.class).getBody();
+            return users == null ? List.of() : users;
         } catch (HttpClientErrorException e) {
-            throw new RuntimeException("Error searching users in Auth0: " + e.getResponseBodyAsString(), e);
+            throw new RuntimeException(
+                    "Error searching users in Auth0: " + e.getResponseBodyAsString(), e);
         }
     }
 
+    private static boolean matches(Map<String, Object> user, String search) {
+        return displayName(user).toLowerCase().contains(search)
+                || String.valueOf(user.getOrDefault("nickname", "")).toLowerCase().contains(search)
+                || String.valueOf(user.getOrDefault("email", "")).toLowerCase().contains(search);
+    }
+
+    private static String displayName(Map<?, ?> user) {
+        Object name = user.get("name") != null ? user.get("name") : user.get("nickname");
+        return name != null ? name.toString() : "Unknown";
+    }
+
     public UserResult getUserById(String userId) {
-        String token = getManagementToken();
         String url = String.format("https://%s/api/v2/users/%s", domain, userId);
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(token);
-        headers.setContentType(MediaType.APPLICATION_JSON);
-
-        HttpEntity<Void> request = new HttpEntity<>(headers);
-
         try {
-            ResponseEntity<Map> response = restTemplate.exchange(url, HttpMethod.GET, request, Map.class);
-
-            Map<?, ?> user = response.getBody();
-            if (user == null)
-                return null;
-
-            return new UserResult((String) user.get("user_id"),
-                    user.get("name") != null
-                            ? (String) user.get("name")
-                            : (user.get("nickname") != null ? (String) user.get("nickname") : "Unknown"));
+            Map<?, ?> user =
+                    restTemplate.exchange(url, HttpMethod.GET, authorized(), Map.class).getBody();
+            return user == null
+                    ? null
+                    : new UserResult((String) user.get("user_id"), displayName(user));
         } catch (HttpClientErrorException e) {
-            throw new RuntimeException("Error getting user from Auth0: " + e.getResponseBodyAsString(), e);
+            throw new RuntimeException(
+                    "Error getting user from Auth0: " + e.getResponseBodyAsString(), e);
         }
     }
 
     public PaginatedUsers getUsers(String name, int page, int pageSize) {
-        List<UserResult> allUsers;
-        if (name == null || name.isBlank()) {
-            allUsers = getUsersByName("*");
-        } else {
-            allUsers = getUsersByName(name);
-        }
+        // Blank name = every user (it used to search for a literal "*" and find none).
+        List<UserResult> allUsers = getUsersByName(name);
 
         int total = allUsers.size();
         int fromIndex = Math.max(0, page * pageSize);
