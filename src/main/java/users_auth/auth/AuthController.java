@@ -47,7 +47,8 @@ public class AuthController {
             @RequestParam(required = false) String name,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(name = "page_size", defaultValue = "10") int pageSize) {
-        PaginatedUsers result = authService.getUsers(name, page, pageSize);
+        PaginatedUsers result =
+                authService.getUsers(name, page, pageSize, jwt == null ? null : jwt.getSubject());
         return ResponseEntity.ok(result);
     }
 }

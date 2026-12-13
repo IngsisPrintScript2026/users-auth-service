@@ -60,27 +60,109 @@ class AuthServiceTest {
     }
 
     @Test
-    void searchesByNameNicknameOrEmail() {
+    void searchesByNameNicknameOrEmailTheMostAlikeFirst() {
         usersAnswer();
         assertEquals(
                 List.of(new UserResult("auth0|1", "Ana Perez")), service.getUsersByName("ana"));
-        assertEquals(List.of(new UserResult("auth0|2", "pepe")), service.getUsersByName("PEPE"));
+        // "pepe" is the nickname; "Perez" is one letter away from "pepe", so it comes after
+        assertEquals(
+                List.of(new UserResult("auth0|2", "pepe"), new UserResult("auth0|1", "Ana Perez")),
+                service.getUsersByName("PEPE"));
         assertEquals(
                 List.of(new UserResult("auth0|3", "Unknown")),
                 service.getUsersByName("sin-nombre"));
     }
 
     @Test
+    void findsSimilarUsersNotOnlyExactMatches() {
+        usersAnswer();
+        assertEquals(List.of("auth0|2"), ids(service.getUsersByName("pepr")));
+        assertEquals(List.of("auth0|3"), ids(service.getUsersByName("nombre")));
+        assertEquals("auth0|1", ids(service.getUsersByName("pérez")).get(0));
+        assertTrue(service.getUsersByName("zzzz").isEmpty());
+    }
+
+    @Test
+    void leavesOutTheUserAsking() {
+        usersAnswer();
+        PaginatedUsers page = service.getUsers("", 0, 10, "auth0|2");
+        assertEquals(2, page.count());
+        assertEquals(List.of("auth0|1", "auth0|3"), ids(page.users()));
+    }
+
+    @Test
     void aBlankNameListsEveryUserPaginated() {
         usersAnswer();
-        PaginatedUsers first = service.getUsers(null, 0, 2);
-        PaginatedUsers last = service.getUsers("", 1, 2);
-        PaginatedUsers beyond = service.getUsers(" ", 5, 2);
+        PaginatedUsers first = service.getUsers(null, 0, 2, null);
+        PaginatedUsers last = service.getUsers("", 1, 2, null);
+        PaginatedUsers beyond = service.getUsers(" ", 5, 2, null);
 
         assertEquals(3, first.count());
         assertEquals(2, first.users().size());
         assertEquals(List.of(new UserResult("auth0|3", "Unknown")), last.users());
         assertTrue(beyond.users().isEmpty());
+    }
+
+    @Test
+    void pagesAreTenByDefaultAndNeverInvalid() {
+        usersAnswer();
+        PaginatedUsers page = service.getUsers("", -1, 0, null);
+        assertEquals(0, page.page());
+        assertEquals(1, page.page_size());
+        assertEquals(50, service.getUsers("", 0, 500, null).page_size());
+    }
+
+    @Test
+    void readsEveryAuth0PageNotOnlyTheFirst100() {
+        StringBuilder full = new StringBuilder("[");
+        for (int i = 0; i < 100; i++) {
+            full.append(i == 0 ? "" : ",")
+                    .append("{\"user_id\":\"auth0|u")
+                    .append(i)
+                    .append("\",\"name\":\"user ")
+                    .append(i)
+                    .append("\"}");
+        }
+        full.append("]");
+        auth0.expect(requestTo(Matchers.containsString("page=0")))
+                .andRespond(withSuccess(full.toString(), MediaType.APPLICATION_JSON));
+        auth0.expect(requestTo(Matchers.containsString("page=1")))
+                .andRespond(
+                        withSuccess(
+                                "[{\"user_id\":\"auth0|last\",\"name\":\"Zoe\"}]",
+                                MediaType.APPLICATION_JSON));
+
+        PaginatedUsers zoe = service.getUsers("zoe", 0, 10, null);
+
+        assertEquals(List.of("auth0|last"), ids(zoe.users()));
+        auth0.verify();
+    }
+
+    @Test
+    void reusesTheManagementTokenUntilItExpires() {
+        RestTemplate rest = new RestTemplate();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(rest).build();
+        AuthService cached = new AuthService(rest);
+        ReflectionTestUtils.setField(cached, "domain", "tenant.auth0.com");
+        ReflectionTestUtils.setField(cached, "clientId", "id");
+        ReflectionTestUtils.setField(cached, "clientSecret", "secret");
+        server.expect(ExpectedCount.once(), requestTo("https://tenant.auth0.com/oauth/token"))
+                .andRespond(
+                        withSuccess(
+                                "{\"access_token\":\"mgmt\",\"expires_in\":86400}",
+                                MediaType.APPLICATION_JSON));
+        server.expect(
+                        ExpectedCount.twice(),
+                        requestTo("https://tenant.auth0.com/api/v2/users/auth0%7C1"))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+        assertTrue(cached.userExists("auth0|1"));
+        assertTrue(cached.userExists("auth0|1"));
+        server.verify();
+    }
+
+    private static List<String> ids(List<UserResult> users) {
+        return users.stream().map(UserResult::userId).toList();
     }
 
     @Test
