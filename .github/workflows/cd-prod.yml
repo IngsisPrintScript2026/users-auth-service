@@ -11,7 +11,12 @@ permissions:
   packages: write
 
 jobs:
+  # El deploy solo corre si el CI (formato, Checkstyle, tests y cobertura) pasa.
+  ci:
+    uses: IngsisPrintScript2026/workflows-and-actions/.github/workflows/ci.yml@main
+
   deploy:
+    needs: ci
     uses: IngsisPrintScript2026/workflows-and-actions/.github/workflows/deploy.yaml@main
     with:
       java-version: "21"
