@@ -7,7 +7,6 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.Jwt;
 
-/** Tokens issued for another API must be rejected. */
 class AudienceValidatorTest {
 
     private final AudienceValidator validator =

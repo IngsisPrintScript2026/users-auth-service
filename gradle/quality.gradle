@@ -1,14 +1,3 @@
-// Calidad, igual que en PrintScript (buildSrc/.../buildlogic.java-common-conventions.gradle):
-// - Spotless: formato google-java-format AOSP.
-// - Checkstyle: config/checkstyle/checkstyle.xml (mismas reglas), sin warnings, main y test.
-// - PMD y SpotBugs: reportan (ignoreFailures = true, como en PrintScript).
-// - JaCoCo: cobertura >= 80 % total y por clase; se verifica después de cada `test`.
-// `./gradlew check` falla si el formato, Checkstyle o la cobertura no se cumplen.
-//
-// Cada build.gradle aplica los plugins 'checkstyle', 'jacoco', 'pmd',
-// 'com.diffplug.spotless' y 'com.github.spotbugs', y define, antes de aplicar este archivo:
-//   ext.coverageExcludes = [...]   // clases sin lógica: config, DTOs
-
 spotless {
     java {
         target 'src/**/*.java'
@@ -32,7 +21,6 @@ pmd {
     ignoreFailures = true
 }
 
-// Este script no ve las clases del plugin de SpotBugs: se cargan desde su classloader.
 def spotbugsClass = { String name -> spotbugs.getClass().classLoader.loadClass("com.github.spotbugs.snom.${name}") }
 
 spotbugs {
@@ -110,8 +98,6 @@ tasks.named('spotlessCheck') {
     mustRunAfter 'spotlessApply'
 }
 
-// Hooks versionados en .githooks/ (pre-commit y pre-push), como en PrintScript.
-// `./gradlew installGitHooks` (o el primer `./gradlew build`) apunta git a esa carpeta.
 tasks.register('installGitHooks', Exec) {
     description = 'Configura los githooks versionados del repositorio'
     group = 'git'

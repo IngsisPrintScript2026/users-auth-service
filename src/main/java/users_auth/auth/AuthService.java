@@ -34,14 +34,9 @@ public class AuthService {
     @Value("${AUTH0_MGMT_AUDIENCE}")
     private String audience;
 
-    /**
-     * Conexión de Auth0 de la que salen los usuarios del TP. El tenant es compartido con otras
-     * apps: sin este filtro se listarían sus usuarios. Vacío = todos los usuarios del tenant.
-     */
     @Value("${AUTH0_USERS_CONNECTION:}")
     private String usersConnection;
 
-    /** Auth0 answers at most 100 users a page and 1000 in all with page and per_page. */
     private static final int AUTH0_PAGE_SIZE = 100;
 
     private static final int AUTH0_MAX_PAGES = 10;
@@ -60,12 +55,10 @@ public class AuthService {
         this(new RestTemplate());
     }
 
-    /** For tests: lets them answer the Auth0 calls. */
     AuthService(RestTemplate restTemplate) {
         this.restTemplate = restTemplate;
     }
 
-    /** The management token lasts hours: it is asked for again only a minute before it expires. */
     private synchronized String getManagementToken() {
         if (cachedToken != null && System.currentTimeMillis() < tokenExpiresAt) {
             return cachedToken;
@@ -110,10 +103,6 @@ public class AuthService {
         return new HttpEntity<>(headers);
     }
 
-    /**
-     * Whether the user exists. A malformed id is answered by Auth0 with 400: it does not exist
-     * either (before, it ended as a 500 when sharing a snippet).
-     */
     public boolean userExists(String userId) {
         String url = String.format("https://%s/api/v2/users/%s", domain, userId);
         try {
@@ -128,10 +117,6 @@ public class AuthService {
         }
     }
 
-    /**
-     * Users of the connection that look like the text (US #7), the most alike first: exact, prefix,
-     * a word of the name or email, a typo or the letters in order. All of them, by name, if blank.
-     */
     public List<UserResult> getUsersByName(String name) {
         return search(name, null);
     }
@@ -163,7 +148,6 @@ public class AuthService {
                 email.contains("@") ? email.substring(0, email.indexOf('@')) : email);
     }
 
-    /** Every page of users of the connection, not only the first 100. */
     private List<Map<String, Object>> fetchUsers() {
         List<Map<String, Object>> users = new ArrayList<>();
         for (int page = 0; page < AUTH0_MAX_PAGES; page++) {
@@ -216,10 +200,6 @@ public class AuthService {
         }
     }
 
-    /**
-     * A page of the users that look like the name (10 by default), without the one asking: a
-     * snippet is not shared with its own owner.
-     */
     public PaginatedUsers getUsers(String name, int page, int pageSize, String excludedUserId) {
         List<UserResult> matches = search(name, excludedUserId);
         int size = Math.min(Math.max(1, pageSize), MAX_PAGE_SIZE);

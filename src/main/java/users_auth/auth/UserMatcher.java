@@ -6,11 +6,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/**
- * How much a user looks like what was typed in the share autocomplete (US #7). It is not an exact
- * match: a prefix, a word of the name or email, a typo or the letters in order also count, best
- * first. 0 means it does not look like it.
- */
 final class UserMatcher {
 
     static final int NO_MATCH = 0;
@@ -23,7 +18,6 @@ final class UserMatcher {
     private static final int TYPO_PENALTY = 10;
     private static final int IN_ORDER = 30;
 
-    /** Shorter queries are not compared with typos: two letters look like everything. */
     private static final int MIN_FUZZY_LENGTH = 3;
 
     private static final int SHORT_QUERY = 4;
@@ -33,7 +27,6 @@ final class UserMatcher {
 
     private UserMatcher() {}
 
-    /** The best score of the query against any of the user's fields (name, nickname, email). */
     static int score(String query, List<String> fields) {
         String q = normalize(query);
         if (q.isEmpty()) {
@@ -74,7 +67,6 @@ final class UserMatcher {
         return Math.max(typoScore(q, words), inOrder(q, field) ? IN_ORDER : NO_MATCH);
     }
 
-    /** "pepr" is "pepe" with one letter wrong: compared with the start of every word. */
     private static int typoScore(String q, List<String> words) {
         if (q.length() < MIN_FUZZY_LENGTH) {
             return NO_MATCH;
@@ -88,7 +80,6 @@ final class UserMatcher {
         return best <= allowed ? TYPO - TYPO_PENALTY * best : NO_MATCH;
     }
 
-    /** "ppe" is in "pepe": every letter appears, in the same order. */
     private static boolean inOrder(String q, String field) {
         if (q.length() < MIN_FUZZY_LENGTH) {
             return false;
@@ -112,7 +103,6 @@ final class UserMatcher {
         return words;
     }
 
-    /** Levenshtein distance: letters to add, remove or change to go from one text to the other. */
     static int distance(String a, String b) {
         int[] previous = new int[b.length() + 1];
         for (int j = 0; j <= b.length(); j++) {

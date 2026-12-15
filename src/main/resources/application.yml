@@ -57,8 +57,3 @@ logging:
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss} %-5level [%X{trace.id:-}] %logger{36} - %msg%n"
 
-# Swagger: relative URLs, so it works both directly and behind the reverse proxy prefix (/auth/)
-springdoc:
-  swagger-ui:
-    config-url: ../v3/api-docs/swagger-config
-    url: ../v3/api-docs

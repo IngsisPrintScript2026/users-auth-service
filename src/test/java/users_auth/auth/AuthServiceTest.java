@@ -25,7 +25,6 @@ import org.springframework.web.client.RestTemplate;
 import users_auth.dto.PaginatedUsers;
 import users_auth.dto.UserResult;
 
-/** Auth0's Management API answered by a mock server. */
 class AuthServiceTest {
 
     private static final String USERS =
@@ -64,7 +63,6 @@ class AuthServiceTest {
         usersAnswer();
         assertEquals(
                 List.of(new UserResult("auth0|1", "Ana Perez")), service.getUsersByName("ana"));
-        // "pepe" is the nickname; "Perez" is one letter away from "pepe", so it comes after
         assertEquals(
                 List.of(new UserResult("auth0|2", "pepe"), new UserResult("auth0|1", "Ana Perez")),
                 service.getUsersByName("PEPE"));

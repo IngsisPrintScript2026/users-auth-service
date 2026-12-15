@@ -1,6 +1,4 @@
 name: CI
-# En los push a dev y main el CI corre dentro del CD (cd-dev.yml / cd-prod.yml),
-# antes del deploy. Acá queda para los pull requests.
 on:
   pull_request:
     branches: [ "dev","main" ]
